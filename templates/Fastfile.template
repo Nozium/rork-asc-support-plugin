@@ -1,0 +1,250 @@
+# encoding: utf-8
+# ASC Support Fastfile Template
+# Copy this to your project's fastlane/ directory and customize.
+#
+# Prerequisites:
+#   1. brew install fastlane
+#   2. Create fastlane/asc_key.json with your ASC API key:
+#      { "key_id": "...", "issuer_id": "...", "key": "-----BEGIN EC PRIVATE KEY-----\n...\n-----END EC PRIVATE KEY-----" }
+#   3. Update BUNDLE_ID below
+
+BUNDLE_ID = "your.bundle.id.here"
+
+default_platform(:ios)
+
+platform :ios do
+  before_all do
+    app_store_connect_api_key(
+      key_id: json_key["key_id"],
+      issuer_id: json_key["issuer_id"],
+      key_content: json_key["key"],
+      in_house: false
+    )
+  end
+
+  desc "Verify ASC connection"
+  lane :verify do
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    if app
+      UI.success("Connected! App: #{app.name} (#{app.bundle_id})")
+    else
+      UI.user_error!("App not found")
+    end
+  end
+
+  desc "List IAP and subscription status"
+  lane :iap_status do
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    require 'net/http'
+    require 'uri'
+
+    UI.header("In-App Purchases")
+    iaps = asc_get(token, "/v1/apps/#{app_id}/inAppPurchasesV2")
+    iaps.each do |iap|
+      a = iap["attributes"]
+      UI.message("  #{a['productId']} | #{a['inAppPurchaseType']} | #{a['state']} | #{a['referenceName']}")
+    end
+
+    UI.header("Subscription Groups")
+    groups = asc_get(token, "/v1/apps/#{app_id}/subscriptionGroups?include=subscriptions")
+    groups.each do |group|
+      UI.message("Group: #{group['attributes']['referenceName']}")
+    end
+  end
+
+  desc "Deep check subscription metadata (diagnose MISSING_METADATA)"
+  lane :deep_iap_check do
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    UI.header("In-App Purchases (NON_CONSUMABLE)")
+    iaps = asc_get(token, "/v1/apps/#{app_id}/inAppPurchasesV2")
+    iaps.each do |iap|
+      a = iap["attributes"]
+      UI.header("#{a['productId']} (#{a['inAppPurchaseType']})")
+      UI.message("  state: #{a['state']}")
+
+      locs = asc_get(token, "/v2/inAppPurchases/#{iap['id']}/inAppPurchaseLocalizations")
+      if locs.empty?
+        UI.error("  NO localizations!")
+      else
+        locs.each do |loc|
+          la = loc["attributes"]
+          UI.message("  Loc [#{la['locale']}]: name='#{la['name']}' description='#{la['description']}'")
+        end
+      end
+
+      sched = asc_get_raw(token, "/v1/inAppPurchasePriceSchedules/#{iap['id']}?include=baseTerritory,manualPrices,automaticPrices")
+      if sched["errors"]
+        UI.error("  No price schedule set!")
+      else
+        base = sched.dig("data", "relationships", "baseTerritory", "data", "id")
+        prices = (sched["included"] || []).select { |i| i["type"] == "inAppPurchasePrices" }
+        UI.message("  Base territory: #{base}, Price entries: #{prices.length}")
+      end
+
+      ss = asc_get_raw(token, "/v2/inAppPurchases/#{iap['id']}/appStoreReviewScreenshot")
+      if ss["data"]
+        UI.message("  Screenshot: #{ss['data']['attributes']['fileName']} state=#{ss.dig('data', 'attributes', 'assetDeliveryState', 'state')}")
+      else
+        UI.error("  NO review screenshot!")
+      end
+    end
+
+    UI.header("Subscription Groups")
+    groups = asc_get(token, "/v1/apps/#{app_id}/subscriptionGroups")
+    groups.each do |group|
+      UI.header("Group: #{group['attributes']['referenceName']}")
+
+      group_locs = asc_get(token, "/v1/subscriptionGroups/#{group['id']}/subscriptionGroupLocalizations")
+      if group_locs.empty?
+        UI.error("  NO group localizations! (REQUIRED for subscriptions to be READY_TO_SUBMIT)")
+      else
+        group_locs.each do |loc|
+          la = loc["attributes"]
+          UI.message("  Group loc [#{la['locale']}]: customAppName='#{la['customAppName']}' name='#{la['name']}'")
+        end
+      end
+
+      subs = asc_get(token, "/v1/subscriptionGroups/#{group['id']}/subscriptions")
+      subs.each do |sub|
+        sa = sub["attributes"]
+        UI.header("  #{sa['productId']} state=#{sa['state']}")
+        UI.message("    subscriptionPeriod: #{sa['subscriptionPeriod']}")
+
+        locs = asc_get(token, "/v1/subscriptions/#{sub['id']}/subscriptionLocalizations")
+        locs.each do |loc|
+          la = loc["attributes"]
+          UI.message("    Loc [#{la['locale']}]: name='#{la['name']}' description='#{la['description']}'")
+        end
+
+        prices = asc_get(token, "/v1/subscriptions/#{sub['id']}/prices?limit=3")
+        UI.message("    Prices count: #{prices.length}")
+
+        ss = asc_get_raw(token, "/v1/subscriptions/#{sub['id']}/appStoreReviewScreenshot")
+        if ss["data"]
+          ssa = ss["data"]["attributes"]
+          UI.message("    Screenshot: #{ssa['fileName']} state=#{ssa.dig('assetDeliveryState', 'state')}")
+        else
+          UI.error("    NO screenshot!")
+        end
+      end
+    end
+  end
+
+  desc "Check IAP and subscription pricing"
+  lane :check_prices do
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    UI.header("In-App Purchases - Prices")
+    iaps = asc_get(token, "/v1/apps/#{app_id}/inAppPurchasesV2")
+    iaps.each do |iap|
+      a = iap["attributes"]
+      UI.message("#{a['productId']} (#{a['inAppPurchaseType']})")
+
+      manual = asc_get(token, "/v1/inAppPurchasePriceSchedules/#{iap['id']}/manualPrices?include=inAppPurchasePricePoint,territory&limit=5")
+      manual.each do |p|
+        t_id = p.dig("relationships", "territory", "data", "id")
+        UI.message("  Manual: territory=#{t_id}")
+      end
+    end
+
+    UI.header("Subscriptions - Prices")
+    groups = asc_get(token, "/v1/apps/#{app_id}/subscriptionGroups")
+    groups.each do |group|
+      subs = asc_get(token, "/v1/subscriptionGroups/#{group['id']}/subscriptions")
+      subs.each do |sub|
+        sa = sub["attributes"]
+        UI.message("#{sa['productId']}")
+        prices_resp = asc_get_raw(token, "/v1/subscriptions/#{sub['id']}/prices?include=subscriptionPricePoint,territory&limit=10")
+        (prices_resp["data"] || []).first(5).each do |price|
+          pp_id = price.dig("relationships", "subscriptionPricePoint", "data", "id")
+          t_id = price.dig("relationships", "territory", "data", "id")
+          pp_obj = (prices_resp["included"] || []).find { |i| i["id"] == pp_id && i["type"] == "subscriptionPricePoints" }
+          t_obj = (prices_resp["included"] || []).find { |i| i["id"] == t_id && i["type"] == "territories" }
+          currency = t_obj ? t_obj.dig("attributes", "currency") : "?"
+          cp = pp_obj ? pp_obj.dig("attributes", "customerPrice") : "?"
+          UI.message("  #{t_id} (#{currency}): #{cp}")
+        end
+      end
+    end
+  end
+
+  desc "Add subscription group localizations"
+  lane :set_group_localizations do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    app_name = options[:app_name] || UI.input("App display name: ")
+    group_name = options[:group_name] || UI.input("Subscription group display name: ")
+    locales = (options[:locales] || "en-US,ja").split(",")
+
+    groups = asc_get(token, "/v1/apps/#{app_id}/subscriptionGroups")
+    group = groups.first
+    UI.user_error!("No subscription groups found") unless group
+
+    locales.each do |locale|
+      result = asc_post(token, "/v1/subscriptionGroupLocalizations", {
+        data: {
+          type: "subscriptionGroupLocalizations",
+          attributes: { locale: locale.strip, name: group_name, customAppName: app_name },
+          relationships: {
+            subscriptionGroup: { data: { type: "subscriptionGroups", id: group["id"] } }
+          }
+        }
+      })
+      if result["errors"]
+        UI.error("Failed [#{locale}]: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+      else
+        UI.success("Created group localization [#{locale}]")
+      end
+    end
+  end
+end
+
+def json_key
+  @json_key ||= JSON.parse(File.read(File.join(__dir__, "asc_key.json")))
+end
+
+def asc_get(token, path)
+  uri = URI("https://api.appstoreconnect.apple.com#{path}")
+  req = Net::HTTP::Get.new(uri)
+  req["Authorization"] = "Bearer #{token}"
+  res = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) { |http| http.request(req) }
+  JSON.parse(res.body)["data"] || []
+end
+
+def asc_get_raw(token, path)
+  uri = URI("https://api.appstoreconnect.apple.com#{path}")
+  req = Net::HTTP::Get.new(uri)
+  req["Authorization"] = "Bearer #{token}"
+  res = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) { |http| http.request(req) }
+  JSON.parse(res.body)
+end
+
+def asc_patch(token, path, body)
+  uri = URI("https://api.appstoreconnect.apple.com#{path}")
+  req = Net::HTTP::Patch.new(uri)
+  req["Authorization"] = "Bearer #{token}"
+  req["Content-Type"] = "application/json"
+  req.body = body.to_json
+  res = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) { |http| http.request(req) }
+  JSON.parse(res.body)
+end
+
+def asc_post(token, path, body)
+  uri = URI("https://api.appstoreconnect.apple.com#{path}")
+  req = Net::HTTP::Post.new(uri)
+  req["Authorization"] = "Bearer #{token}"
+  req["Content-Type"] = "application/json"
+  req.body = body.to_json
+  res = Net::HTTP.start(uri.hostname, uri.port, use_ssl: true) { |http| http.request(req) }
+  JSON.parse(res.body)
+end

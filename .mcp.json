@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "revenuecat": {
+      "type": "http",
+      "url": "https://mcp.revenuecat.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${REVENUECAT_API_V2_SECRET_KEY}"
+      },
+      "note": "Set REVENUECAT_API_V2_SECRET_KEY env var. Get from RevenueCat Dashboard > Project > API Keys > V2 Secret Key."
+    }
+  }
+}

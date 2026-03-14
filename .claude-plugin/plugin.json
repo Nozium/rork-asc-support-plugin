@@ -1,0 +1,10 @@
+{
+  "name": "rork-asc",
+  "description": "App Store Connect & RevenueCat support for iOS apps. Check IAP metadata, set prices, validate submission readiness, and manage EULA/Terms of Use.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Nozium"
+  },
+  "repository": "https://github.com/Nozium/rork-asc-support-plugin",
+  "license": "MIT"
+}
