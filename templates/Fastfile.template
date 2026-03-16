@@ -176,6 +176,374 @@ platform :ios do
     end
   end
 
+  # ============================================================
+  # Release Notes
+  # ============================================================
+
+  desc "Get current 'What's New' text for all locales"
+  lane :get_whats_new do
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    versions = asc_get(token, "/v1/apps/#{app_id}/appStoreVersions?filter[appStoreState]=READY_FOR_SALE,PENDING_DEVELOPER_RELEASE,PREPARE_FOR_SUBMISSION,IN_REVIEW,WAITING_FOR_REVIEW&limit=1")
+    if versions.empty?
+      UI.user_error!("No active app store version found")
+    end
+    version = versions.first
+    UI.header("Version #{version['attributes']['versionString']} — What's New")
+
+    locs = asc_get(token, "/v1/appStoreVersions/#{version['id']}/appStoreVersionLocalizations")
+    locs.each do |loc|
+      la = loc["attributes"]
+      UI.message("[#{la['locale']}]")
+      UI.message("  #{la['whatsNew'] || '(empty)'}")
+    end
+  end
+
+  desc "Set 'What's New' text for a locale"
+  lane :set_whats_new do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    text = options[:text] || UI.input("What's New text: ")
+    locale = options[:locale] || "en-US"
+
+    versions = asc_get(token, "/v1/apps/#{app_id}/appStoreVersions?filter[appStoreState]=PREPARE_FOR_SUBMISSION&limit=1")
+    if versions.empty?
+      UI.user_error!("No version in PREPARE_FOR_SUBMISSION state")
+    end
+    version = versions.first
+
+    locs = asc_get(token, "/v1/appStoreVersions/#{version['id']}/appStoreVersionLocalizations?filter[locale]=#{locale}")
+    if locs.empty?
+      UI.user_error!("No localization found for locale: #{locale}")
+    end
+    loc = locs.first
+
+    result = asc_patch(token, "/v1/appStoreVersionLocalizations/#{loc['id']}", {
+      data: {
+        type: "appStoreVersionLocalizations",
+        id: loc["id"],
+        attributes: { whatsNew: text }
+      }
+    })
+    if result["errors"]
+      UI.error("Failed: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+    else
+      UI.success("Updated What's New [#{locale}] for version #{version['attributes']['versionString']}")
+    end
+  end
+
+  # ============================================================
+  # Crash Triage & Diagnostics
+  # ============================================================
+
+  desc "List recent builds"
+  lane :list_builds do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    filter = ""
+    filter = "&filter[version]=#{options[:version]}" if options[:version]
+
+    builds = asc_get(token, "/v1/apps/#{app_id}/builds?sort=-uploadedDate&limit=10#{filter}")
+    UI.header("Recent Builds")
+    builds.each do |build|
+      ba = build["attributes"]
+      UI.message("  #{ba['version']} (#{ba['buildAudienceType']}) | uploaded: #{ba['uploadedDate']} | processing: #{ba['processingState']} | id: #{build['id']}")
+    end
+  end
+
+  desc "Get crash/hang diagnostic signatures for a build"
+  lane :crash_signatures do |options|
+    token = Spaceship::ConnectAPI.token.text
+    build_id = options[:build_id] || UI.input("Build ID: ")
+
+    sigs = asc_get(token, "/v1/builds/#{build_id}/diagnosticSignatures?limit=20")
+    if sigs.empty?
+      UI.success("No diagnostic signatures found (no crashes reported)")
+      next
+    end
+
+    UI.header("Diagnostic Signatures")
+    sigs.each do |sig|
+      sa = sig["attributes"]
+      UI.message("  [#{sa['diagnosticType']}] #{sa['signature']}")
+      UI.message("    weight: #{sa['weight']} | id: #{sig['id']}")
+    end
+  end
+
+  desc "Get detailed crash logs for a diagnostic signature"
+  lane :crash_logs do |options|
+    token = Spaceship::ConnectAPI.token.text
+    signature_id = options[:signature_id] || UI.input("Signature ID: ")
+
+    logs = asc_get(token, "/v1/diagnosticSignatures/#{signature_id}/logs?limit=5")
+    if logs.empty?
+      UI.message("No logs available for this signature")
+      next
+    end
+
+    UI.header("Crash Logs")
+    logs.each_with_index do |log, i|
+      UI.message("--- Log #{i + 1} ---")
+      la = log["attributes"]
+      if la["callStackTree"]
+        require 'base64'
+        decoded = Base64.decode64(la["callStackTree"])
+        tree = JSON.parse(decoded) rescue decoded
+        UI.message(tree.is_a?(Hash) ? JSON.pretty_generate(tree) : tree)
+      else
+        UI.message("  (no call stack available)")
+      end
+    end
+  end
+
+  desc "Get beta feedback for a build"
+  lane :beta_feedback do |options|
+    token = Spaceship::ConnectAPI.token.text
+    build_id = options[:build_id] || UI.input("Build ID: ")
+
+    feedback = asc_get(token, "/v1/builds/#{build_id}/betaBuildLocalizations")
+    UI.header("Beta Build Localizations (What to Test)")
+    feedback.each do |fb|
+      fa = fb["attributes"]
+      UI.message("[#{fa['locale']}] #{fa['whatsNew'] || '(empty)'}")
+    end
+
+    details_resp = asc_get_raw(token, "/v1/builds/#{build_id}/buildBetaDetail")
+    if details_resp["data"]
+      da = details_resp["data"]["attributes"]
+      UI.header("Beta Details")
+      UI.message("  autoNotifyEnabled: #{da['autoNotifyEnabled']}")
+      UI.message("  externalBuildState: #{da['externalBuildState']}")
+      UI.message("  internalBuildState: #{da['internalBuildState']}")
+    end
+  end
+
+  desc "Get performance metrics for a build"
+  lane :perf_metrics do |options|
+    token = Spaceship::ConnectAPI.token.text
+    build_id = options[:build_id] || UI.input("Build ID: ")
+
+    # perfPowerMetrics are available for App Store builds
+    resp = asc_get_raw(token, "/v1/builds/#{build_id}/perfPowerMetrics")
+    if resp["errors"]
+      UI.error("Performance metrics not available: #{resp['errors'].map { |e| e['detail'] }.join(', ')}")
+      UI.message("Note: Performance metrics require App Store distributed builds and 24-48h data delay")
+    elsif resp["data"]
+      UI.header("Performance Metrics")
+      (resp["data"] || []).each do |metric|
+        ma = metric["attributes"]
+        UI.message("  #{ma['metricType']}: #{ma['platform']} #{ma['deviceType']}")
+      end
+    else
+      UI.message("No performance metrics available yet")
+    end
+  end
+
+  # ============================================================
+  # A/B Test (Product Page Optimization)
+  # ============================================================
+
+  desc "List app store versions"
+  lane :app_versions do
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    versions = asc_get(token, "/v1/apps/#{app_id}/appStoreVersions?limit=5")
+    UI.header("App Store Versions")
+    versions.each do |v|
+      va = v["attributes"]
+      UI.message("  #{va['versionString']} | #{va['appStoreState']} | platform: #{va['platform']} | id: #{v['id']}")
+    end
+  end
+
+  desc "List product page optimization experiments"
+  lane :list_experiments do
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    versions = asc_get(token, "/v1/apps/#{app_id}/appStoreVersions?filter[appStoreState]=READY_FOR_SALE&limit=1")
+    if versions.empty?
+      UI.user_error!("No live version found — A/B tests require a live app")
+    end
+    version = versions.first
+
+    experiments = asc_get(token, "/v1/appStoreVersions/#{version['id']}/appStoreVersionExperiments")
+    if experiments.empty?
+      UI.message("No experiments found for version #{version['attributes']['versionString']}")
+      next
+    end
+
+    UI.header("Experiments — Version #{version['attributes']['versionString']}")
+    experiments.each do |exp|
+      ea = exp["attributes"]
+      UI.message("  #{ea['name']} | state: #{ea['state']} | trafficProportion: #{ea['trafficProportion']} | id: #{exp['id']}")
+
+      treatments = asc_get(token, "/v1/appStoreVersionExperiments/#{exp['id']}/appStoreVersionExperimentTreatments")
+      treatments.each do |t|
+        ta = t["attributes"]
+        UI.message("    Treatment: #{ta['name']} | promotedDate: #{ta['promotedDate']} | id: #{t['id']}")
+      end
+    end
+  end
+
+  desc "Create a custom product page for A/B testing"
+  lane :create_product_page do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    name = options[:name] || UI.input("Product page name: ")
+
+    result = asc_post(token, "/v1/appCustomProductPages", {
+      data: {
+        type: "appCustomProductPages",
+        attributes: { name: name },
+        relationships: {
+          app: { data: { type: "apps", id: app_id } }
+        }
+      }
+    })
+    if result["errors"]
+      UI.error("Failed: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+    else
+      UI.success("Created product page '#{name}' — id: #{result.dig('data', 'id')}")
+    end
+  end
+
+  desc "Create an A/B test experiment"
+  lane :create_experiment do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    name = options[:name] || UI.input("Experiment name: ")
+    traffic = (options[:traffic] || 50).to_i
+
+    versions = asc_get(token, "/v1/apps/#{app_id}/appStoreVersions?filter[appStoreState]=READY_FOR_SALE&limit=1")
+    if versions.empty?
+      UI.user_error!("No live version found")
+    end
+    version = versions.first
+
+    result = asc_post(token, "/v1/appStoreVersionExperiments", {
+      data: {
+        type: "appStoreVersionExperiments",
+        attributes: {
+          name: name,
+          trafficProportion: traffic
+        },
+        relationships: {
+          appStoreVersion: { data: { type: "appStoreVersions", id: version["id"] } }
+        }
+      }
+    })
+    if result["errors"]
+      UI.error("Failed: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+    else
+      UI.success("Created experiment '#{name}' (#{traffic}% traffic) — id: #{result.dig('data', 'id')}")
+    end
+  end
+
+  desc "Add a treatment to an experiment"
+  lane :add_treatment do |options|
+    token = Spaceship::ConnectAPI.token.text
+    experiment_id = options[:experiment_id] || UI.input("Experiment ID: ")
+    product_page_id = options[:product_page_id] || UI.input("Product Page ID: ")
+
+    result = asc_post(token, "/v1/appStoreVersionExperimentTreatments", {
+      data: {
+        type: "appStoreVersionExperimentTreatments",
+        attributes: {
+          appCustomProductPageVersion: product_page_id
+        },
+        relationships: {
+          appStoreVersionExperiment: { data: { type: "appStoreVersionExperiments", id: experiment_id } }
+        }
+      }
+    })
+    if result["errors"]
+      UI.error("Failed: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+    else
+      UI.success("Added treatment — id: #{result.dig('data', 'id')}")
+    end
+  end
+
+  desc "Start an experiment"
+  lane :start_experiment do |options|
+    token = Spaceship::ConnectAPI.token.text
+    experiment_id = options[:experiment_id] || UI.input("Experiment ID: ")
+
+    result = asc_patch(token, "/v1/appStoreVersionExperiments/#{experiment_id}", {
+      data: {
+        type: "appStoreVersionExperiments",
+        id: experiment_id,
+        attributes: { state: "REVIEW_WAITING" }
+      }
+    })
+    if result["errors"]
+      UI.error("Failed: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+    else
+      UI.success("Experiment submitted for review — it will start once approved")
+    end
+  end
+
+  desc "Check experiment results"
+  lane :experiment_results do |options|
+    token = Spaceship::ConnectAPI.token.text
+    experiment_id = options[:experiment_id] || UI.input("Experiment ID: ")
+
+    exp = asc_get_raw(token, "/v1/appStoreVersionExperiments/#{experiment_id}")
+    if exp["errors"]
+      UI.error("Failed: #{exp['errors'].map { |e| e['detail'] }.join(', ')}")
+      next
+    end
+
+    ea = exp.dig("data", "attributes")
+    UI.header("Experiment: #{ea['name']}")
+    UI.message("  State: #{ea['state']}")
+    UI.message("  Traffic: #{ea['trafficProportion']}%")
+    UI.message("  Start: #{ea['startDate']}")
+    UI.message("  End: #{ea['endDate']}")
+
+    treatments = asc_get(token, "/v1/appStoreVersionExperiments/#{experiment_id}/appStoreVersionExperimentTreatments")
+    treatments.each do |t|
+      ta = t["attributes"]
+      UI.message("  Treatment: #{ta['name']} | promoted: #{ta['promotedDate'] || 'no'} | id: #{t['id']}")
+    end
+  end
+
+  desc "Apply winning treatment as new default"
+  lane :apply_treatment do |options|
+    token = Spaceship::ConnectAPI.token.text
+    experiment_id = options[:experiment_id] || UI.input("Experiment ID: ")
+    treatment_id = options[:treatment_id] || UI.input("Winning Treatment ID: ")
+
+    result = asc_patch(token, "/v1/appStoreVersionExperimentTreatments/#{treatment_id}", {
+      data: {
+        type: "appStoreVersionExperimentTreatments",
+        id: treatment_id,
+        attributes: { promoted: true }
+      }
+    })
+    if result["errors"]
+      UI.error("Failed: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+    else
+      UI.success("Treatment promoted as new default!")
+    end
+  end
+
+  # ============================================================
+  # Subscription Group Localizations
+  # ============================================================
+
   desc "Add subscription group localizations"
   lane :set_group_localizations do |options|
     token = Spaceship::ConnectAPI.token.text

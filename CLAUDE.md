@@ -15,7 +15,11 @@ This is a **skill-based plugin**, not a compiled application. There is no build 
 - **Fastlane lanes** (`templates/Fastfile.template`) — Ruby-based ASC API automation with helper methods (`asc_get`, `asc_patch`, `asc_post`)
 - **Shell scripts** (`scripts/`) — Environment checks and screenshot generation
 
-**Skill workflow:** `/check-env` → `/check-iap` → `/setup-iap-metadata` or `/setup-iap-prices` → `/setup-eula` → `/check-submission` → `/generate-iap-screenshots`
+**Skill workflow (IAP):** `/check-env` → `/check-iap` → `/setup-iap-metadata` or `/setup-iap-prices` → `/setup-eula` → `/check-submission` → `/generate-iap-screenshots`
+
+**Skill workflow (Release):** `/generate-release-notes` → `/crash-triage` → `/check-submission`
+
+**Skill workflow (ASO):** `/setup-ab-test`
 
 ## Running Scripts
 
