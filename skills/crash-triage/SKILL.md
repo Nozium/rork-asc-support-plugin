@@ -91,6 +91,25 @@ Based on the triage:
 - **Proceed with caution** if only P2/P3 remain
 - **Safe to submit** if no crashes or all are P3
 
+### 8. Cross-reference with Sentry (if integrated)
+
+If the app has Sentry SDK integrated, combine ASC crash data with Sentry's richer context:
+
+| Data Source | ASC | Sentry |
+|---|---|---|
+| Stack traces | Symbolicated (with dSYM) | Symbolicated + source context |
+| Breadcrumbs | Not available | Auto-captured (UI, network, lifecycle) |
+| Device info | Model, OS | Model, OS, memory, battery, orientation |
+| Performance | Hangs, disk writes | App start time, slow/frozen frames, HTTP spans |
+| Real-time | 24-48h delay | Near real-time |
+| Session health | Not available | Crash-free session/user rate per release |
+
+**Sentry dashboard checks:**
+1. **Issues** — New crashes since last build, grouped by signature
+2. **Mobile Vitals** — App start time, frame rate regressions
+3. **Releases** — Crash-free rate comparison between versions
+4. **Alerts** — Any triggered alerts (crash-free < 99%, new issue, etc.)
+
 ## Important notes
 
 - ASC diagnostic data has a **24-48 hour delay** — data from the last 2 days may be incomplete

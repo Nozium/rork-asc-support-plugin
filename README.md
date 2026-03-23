@@ -111,11 +111,13 @@ Creates and configures Terms of Use for Apple Guideline 3.1.2(c) compliance.
 1. **Custom EULA (recommended for subscription apps)** — Create a custom Terms of Use covering subscription terms, auto-renewal, cancellation policy, etc. Publish via GitHub Gist or web page.
 2. **Apple Standard EULA** — Link to Apple's built-in standard EULA.
 
-**Where to place links:**
+**Critical:** The ASC EULA field must NOT be null — this is the #1 cause of 3.1.2(c) rejections. Both standard and custom EULA pass review.
+
+**Required setup (all four):**
+- ASC EULA field set (custom or Apple standard) — verify with `fastlane check_eula`
 - App's Paywall / purchase screen (functional link)
 - App's Settings screen
 - App Store description (URL)
-- App Store Connect EULA field (optional)
 
 ---
 
@@ -152,6 +154,72 @@ Batch generates review screenshots for IAP products from a source image (uses ma
 
 Pass `all` as the `sizes` argument to generate all device sizes at once. Upload the generated screenshots to each product's Review Screenshot section in ASC.
 
+---
+
+### `/setup-app-profile` — App Profile Setup
+
+Creates `app-profile.json` — the shared configuration that all marketing skills reference. Defines personas, brand voice, competitors, and monetization model.
+
+---
+
+### `/analyze-marketing-style` — Marketing Style Research
+
+Analyzes competitor App Store descriptions and category patterns. Generates `docs/marketing-style-guide.md` with headline formulas, keyword strategy, and tone examples.
+
+---
+
+### `/setup-app-description` — App Store Description
+
+Writes conversion-optimized, ASO-friendly App Store descriptions. Structures content around the critical first 3 lines (visible before "more"), feature highlights, and social proof.
+
+---
+
+### `/evaluate-previews` — Preview Evaluation
+
+Evaluates App Store screenshots and preview videos against persona fit, first impression effectiveness, story flow, and competitive differentiation. Generates scored reports with priority improvements.
+
+---
+
+### `/design-cpa` — CPA Strategy Design
+
+Designs cost-per-acquisition strategy across Apple Search Ads, SNS, web, and organic channels. Includes funnel modeling, budget simulation, and integration with ASC Analytics API.
+
+---
+
+### `/generate-release-notes` — Release Notes
+
+Generates structured release notes from git history with multi-locale translation support.
+
+---
+
+### `/setup-posthog` — PostHog Analytics Setup
+
+Integrates PostHog iOS SDK for product analytics. Covers SPM setup, AnalyticsService creation, SwiftUI screen tracking (`.postHogScreenView()`), custom events, and dashboard configuration. Includes privacy-safe defaults (Session Replay disabled, no user content transmitted).
+
+---
+
+### `/setup-sentry` — Sentry Crash Reporting Setup
+
+Integrates Sentry iOS SDK for crash monitoring and performance tracing. Covers SPM setup, CrashReportingService creation, dSYM upload (Fastlane/Xcode/ASC integration), alert configuration, and dashboard views (Issues, Mobile Vitals, Session Health, Releases). Includes privacy-safe defaults (screenshots disabled).
+
+---
+
+### `/update-privacy-policy` — Privacy Policy & EULA Update
+
+Updates Privacy Policy, Terms of Use, and ASC EULA when third-party services change. Provides templates for RevenueCat, PostHog, and Sentry disclosures. Covers Gist publishing, ASC EULA field update, and link verification.
+
+---
+
+### `/crash-triage` — Crash Triage
+
+Fetches and analyzes crash reports from ASC and cross-references with Sentry data (breadcrumbs, mobile vitals, session health). Supports severity classification and triage reporting.
+
+---
+
+### `/setup-ab-test` — A/B Testing (PPO)
+
+Configures App Store Product Page Optimization experiments for icons, screenshots, and promotional text.
+
 ## Scripts
 
 Shell scripts included with the plugin:
@@ -171,7 +239,14 @@ Lanes included in the template:
 | `iap_status` | List IAP / subscription products |
 | `deep_iap_check` | Detailed check of localizations, prices, and screenshots |
 | `check_prices` | Detailed price verification (per territory) |
+| `check_eula` | Check EULA configuration status and territory coverage |
 | `set_group_localizations` | Add subscription group localizations |
+| `get_description` / `set_description` | Get/set app description per locale |
+| `get_screenshots` / `get_preview_sets` | Get screenshot and preview metadata |
+| `app_analytics` / `download_analytics_report` | ASC Analytics Report API |
+| `get_whats_new` / `set_whats_new` | Get/set release notes per locale |
+| `list_builds` / `crash_signatures` / `crash_logs` | Crash triage |
+| `list_experiments` / `create_experiment` | A/B test management |
 
 ## Common Review Rejections
 
@@ -179,7 +254,7 @@ Lanes included in the template:
 |---|---|---|
 | 2.1(b) IAP not submitted | IAP not linked to app version | Associate IAPs in the "In-App Purchases and Subscriptions" section in ASC |
 | 2.1(b) IAP not submitted | MISSING_METADATA state | Fix with `/check-iap` → `/setup-iap-metadata` |
-| 3.1.2(c) Missing EULA | No Terms of Use link | Create and place with `/setup-eula` |
+| 3.1.2(c) Missing EULA | ASC EULA field is null | Set EULA in ASC with `/setup-eula`, verify with `fastlane check_eula` |
 | 3.1.2(c) Missing subscription info | Incomplete info on Paywall | Add price, duration, management info, and policy links |
 
 ## License
