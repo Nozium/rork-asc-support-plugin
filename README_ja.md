@@ -150,6 +150,55 @@ IAP プロダクトの審査用スクリーンショットをソース画像か�
 
 `sizes` 引数に `all` を指定すると全サイズを一括生成します。生成後は ASC の各プロダクトの Review Screenshot にアップロードしてください。
 
+---
+
+### `/generate-release-notes` — リリースノート生成
+
+git 履歴から構造化されたリリースノートを生成し、多言語翻訳に対応します。
+
+---
+
+### `/analyze-marketing-style` — マーケティングスタイル分析（Deep Research 連携）
+
+外部の Deep Research ツール（Claude.ai Deep Research、Web ブラウジング、ASO プラットフォーム）を活用して競合の App Store データを収集し、構造化されたスタイルガイド（`docs/marketing-style-guide.md`）を生成します。ASC Analytics と連携した体験ベースの反復改善ループを提供します。
+
+**3つのフェーズ:**
+1. **リサーチ** — 外部ツールで競合データを収集、構造化 JSON 入力フォーマットで Claude Code に戻す
+2. **合成** — パターン分析 → ヘッドライン戦略・キーワード戦略・トーン＆ボイス・カテゴリ別テンプレートを含むスタイルガイド生成
+3. **反復** — 説明文デプロイ → `fastlane app_analytics` でコンバージョン計測 → スタイルガイド更新 → 繰り返し
+
+ユーティリティ、写真＆ビデオ、仕事効率化、ヘルスケア＆フィットネス、ゲーム、ファイナンス、教育のカテゴリ別テンプレートを含みます。
+
+---
+
+### `/setup-posthog` — PostHog Analytics セットアップ
+
+PostHog iOS SDK を統合し、プロダクトアナリティクスを設定します。
+
+---
+
+### `/setup-sentry` — Sentry クラッシュレポートセットアップ
+
+Sentry iOS SDK を統合し、クラッシュモニタリングとパフォーマンストレーシングを設定します。
+
+---
+
+### `/update-privacy-policy` — プライバシーポリシー＆EULA 更新
+
+サードパーティサービス変更時にプライバシーポリシー、利用規約、ASC EULA を更新します。
+
+---
+
+### `/crash-triage` — クラッシュトリアージ
+
+ASC からクラッシュレポートを取得し、Sentry データとクロスリファレンスして分析します。
+
+---
+
+### `/setup-ab-test` — A/B テスト (PPO)
+
+App Store Product Page Optimization の実験を設定・管理します。
+
 ## Scripts
 
 プラグインに同梱されるシェルスクリプト:
@@ -170,6 +219,10 @@ IAP プロダクトの審査用スクリーンショットをソース画像か�
 | `deep_iap_check` | ローカライゼーション・価格・スクリーンショットの詳細チェック |
 | `check_prices` | 価格設定の詳細確認（territory 別） |
 | `set_group_localizations` | サブスクリプショングループのローカライゼーション追加 |
+| `get_description` / `set_description` | ロケール別の説明文取得・設定 |
+| `set_promotional_text` | ロケール別のプロモーションテキスト設定（新ビルド不要） |
+| `app_analytics` / `download_analytics_report` | ASC Analytics Report API |
+| `get_whats_new` / `set_whats_new` | ロケール別のリリースノート取得・設定 |
 
 ## よくある審査リジェクトと対処
 

@@ -544,6 +544,207 @@ platform :ios do
   # Subscription Group Localizations
   # ============================================================
 
+  # ============================================================
+  # Marketing & Analytics
+  # ============================================================
+
+  desc "Get current app description for a locale"
+  lane :get_description do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    locale = options[:locale] || "en-US"
+
+    versions = asc_get(token, "/v1/apps/#{app_id}/appStoreVersions?filter[appStoreState]=READY_FOR_SALE,PENDING_DEVELOPER_RELEASE,PREPARE_FOR_SUBMISSION,IN_REVIEW,WAITING_FOR_REVIEW&limit=1")
+    if versions.empty?
+      UI.user_error!("No active app store version found")
+    end
+    version = versions.first
+    UI.header("Version #{version['attributes']['versionString']} — Description")
+
+    locs = asc_get(token, "/v1/appStoreVersions/#{version['id']}/appStoreVersionLocalizations?filter[locale]=#{locale}")
+    if locs.empty?
+      UI.user_error!("No localization found for locale: #{locale}")
+    end
+    loc = locs.first
+    la = loc["attributes"]
+    UI.message("[#{la['locale']}] Description:")
+    UI.message(la['description'] || '(empty)')
+    UI.message("")
+    UI.message("[#{la['locale']}] Promotional Text:")
+    UI.message(la['promotionalText'] || '(empty)')
+    UI.message("")
+    UI.message("[#{la['locale']}] Keywords:")
+    UI.message(la['keywords'] || '(empty)')
+  end
+
+  desc "Set app description for a locale"
+  lane :set_description do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    text = options[:text] || UI.input("Description text: ")
+    locale = options[:locale] || "en-US"
+
+    versions = asc_get(token, "/v1/apps/#{app_id}/appStoreVersions?filter[appStoreState]=PREPARE_FOR_SUBMISSION&limit=1")
+    if versions.empty?
+      UI.user_error!("No version in PREPARE_FOR_SUBMISSION state")
+    end
+    version = versions.first
+
+    locs = asc_get(token, "/v1/appStoreVersions/#{version['id']}/appStoreVersionLocalizations?filter[locale]=#{locale}")
+    if locs.empty?
+      UI.user_error!("No localization found for locale: #{locale}")
+    end
+    loc = locs.first
+
+    result = asc_patch(token, "/v1/appStoreVersionLocalizations/#{loc['id']}", {
+      data: {
+        type: "appStoreVersionLocalizations",
+        id: loc["id"],
+        attributes: { description: text }
+      }
+    })
+    if result["errors"]
+      UI.error("Failed: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+    else
+      UI.success("Updated description [#{locale}] for version #{version['attributes']['versionString']}")
+    end
+  end
+
+  desc "Set promotional text for a locale (no new build required)"
+  lane :set_promotional_text do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    text = options[:text] || UI.input("Promotional text (170 chars max): ")
+    locale = options[:locale] || "en-US"
+
+    versions = asc_get(token, "/v1/apps/#{app_id}/appStoreVersions?filter[appStoreState]=READY_FOR_SALE,PENDING_DEVELOPER_RELEASE,PREPARE_FOR_SUBMISSION&limit=1")
+    if versions.empty?
+      UI.user_error!("No active app store version found")
+    end
+    version = versions.first
+
+    locs = asc_get(token, "/v1/appStoreVersions/#{version['id']}/appStoreVersionLocalizations?filter[locale]=#{locale}")
+    if locs.empty?
+      UI.user_error!("No localization found for locale: #{locale}")
+    end
+    loc = locs.first
+
+    result = asc_patch(token, "/v1/appStoreVersionLocalizations/#{loc['id']}", {
+      data: {
+        type: "appStoreVersionLocalizations",
+        id: loc["id"],
+        attributes: { promotionalText: text }
+      }
+    })
+    if result["errors"]
+      UI.error("Failed: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+    else
+      UI.success("Updated promotional text [#{locale}] for version #{version['attributes']['versionString']}")
+    end
+  end
+
+  desc "Request App Store analytics report (conversion rate, impressions, downloads)"
+  lane :app_analytics do |options|
+    token = Spaceship::ConnectAPI.token.text
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    app_id = app.id
+
+    metric = options[:metric] || "conversionRate"
+
+    # Request a new analytics report
+    result = asc_post(token, "/v1/analyticsReportRequests", {
+      data: {
+        type: "analyticsReportRequests",
+        attributes: {
+          accessType: "ONGOING"
+        },
+        relationships: {
+          app: { data: { type: "apps", id: app_id } }
+        }
+      }
+    })
+
+    if result["errors"]
+      # If report request already exists, list existing ones
+      if result["errors"].any? { |e| e["detail"]&.include?("already") }
+        UI.message("Analytics report request already exists. Fetching existing reports...")
+      else
+        UI.error("Failed to request report: #{result['errors'].map { |e| e['detail'] }.join(', ')}")
+        next
+      end
+    else
+      UI.success("Analytics report requested. Report ID: #{result.dig('data', 'id')}")
+    end
+
+    # List available reports
+    reports = asc_get(token, "/v1/apps/#{app_id}/analyticsReportRequests")
+    if reports.empty?
+      UI.message("No analytics reports available yet. Reports may take up to 24 hours to generate.")
+      next
+    end
+
+    report = reports.first
+    UI.header("Analytics Report: #{report.dig('attributes', 'accessType')}")
+
+    # Get report segments
+    segments = asc_get(token, "/v1/analyticsReportRequests/#{report['id']}/reports")
+    segments.each do |seg|
+      sa = seg["attributes"]
+      UI.message("  #{sa['name']} | Category: #{sa['category']}")
+    end
+
+    UI.message("")
+    UI.message("To download a specific report segment, use: fastlane download_analytics_report report_id:#{report['id']}")
+  end
+
+  desc "Download a specific analytics report segment"
+  lane :download_analytics_report do |options|
+    token = Spaceship::ConnectAPI.token.text
+
+    report_id = options[:report_id] || UI.input("Analytics report request ID: ")
+    segment_name = options[:segment] || "APP_STORE_CONVERSION_RATE"
+
+    segments = asc_get(token, "/v1/analyticsReportRequests/#{report_id}/reports")
+    target = segments.find { |s| s.dig("attributes", "name")&.include?(segment_name) }
+
+    if target.nil?
+      UI.error("Segment '#{segment_name}' not found. Available segments:")
+      segments.each { |s| UI.message("  - #{s.dig('attributes', 'name')}") }
+      next
+    end
+
+    instances = asc_get(token, "/v1/analyticsReports/#{target['id']}/instances")
+    if instances.empty?
+      UI.message("No report instances available yet.")
+      next
+    end
+
+    latest = instances.first
+    UI.header("Report: #{target.dig('attributes', 'name')}")
+    UI.message("  Processing date: #{latest.dig('attributes', 'processingDate')}")
+    UI.message("  Granularity: #{latest.dig('attributes', 'granularity')}")
+
+    # Download URL is in the instance
+    download_url = latest.dig("attributes", "url")
+    if download_url
+      UI.message("  Download URL: #{download_url}")
+      UI.message("  Use: curl -H 'Authorization: Bearer <token>' '#{download_url}' -o report.csv")
+    else
+      UI.message("  Report instance ID: #{latest['id']}")
+      UI.message("  Fetch download URL via: GET /v1/analyticsReportInstances/#{latest['id']}")
+    end
+  end
+
+  # ============================================================
+  # Subscription Group Localizations
+  # ============================================================
+
   desc "Add subscription group localizations"
   lane :set_group_localizations do |options|
     token = Spaceship::ConnectAPI.token.text

@@ -11,7 +11,7 @@ A Claude Code plugin (`rork-asc`) that bridges App Store Connect (ASC) and Rork 
 This is a **skill-based plugin**, not a compiled application. There is no build step.
 
 **Three entry points:**
-- **Skills** (`skills/*/SKILL.md`) — 7 interactive Claude Code skills invoked via slash commands
+- **Skills** (`skills/*/SKILL.md`) — 14 interactive Claude Code skills invoked via slash commands
 - **Fastlane lanes** (`templates/Fastfile.template`) — Ruby-based ASC API automation with helper methods (`asc_get`, `asc_patch`, `asc_post`)
 - **Shell scripts** (`scripts/`) — Environment checks and screenshot generation
 
@@ -19,7 +19,9 @@ This is a **skill-based plugin**, not a compiled application. There is no build 
 
 **Skill workflow (Release):** `/generate-release-notes` → `/crash-triage` → `/check-submission`
 
-**Skill workflow (ASO):** `/setup-ab-test`
+**Skill workflow (ASO):** `/analyze-marketing-style` → `/setup-ab-test`
+
+**Skill workflow (Marketing):** `/analyze-marketing-style` (external deep research) → deploy description → `fastlane app_analytics` → iterate
 
 ## Running Scripts
 

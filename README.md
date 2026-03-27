@@ -162,9 +162,16 @@ Creates `app-profile.json` — the shared configuration that all marketing skill
 
 ---
 
-### `/analyze-marketing-style` — Marketing Style Research
+### `/analyze-marketing-style` — Marketing Style Research (Deep Research Integration)
 
-Analyzes competitor App Store descriptions and category patterns. Generates `docs/marketing-style-guide.md` with headline formulas, keyword strategy, and tone examples.
+Guides external deep research (Claude.ai Deep Research, web browsing, ASO platforms) to collect competitor App Store data, structures findings into an actionable style guide (`docs/marketing-style-guide.md`), and connects to ASC Analytics for experience-based iteration.
+
+**Three phases:**
+1. **Research** — External competitor data collection with structured JSON input format
+2. **Synthesis** — Pattern analysis → style guide with headline strategy, keyword strategy, tone & voice, category-specific templates
+3. **Iteration** — Deploy description → measure conversion via `fastlane app_analytics` → update style guide → repeat
+
+Includes category-specific templates for Utilities, Photo & Video, Productivity, Health & Fitness, Games, Finance, and Education.
 
 ---
 
@@ -242,6 +249,7 @@ Lanes included in the template:
 | `check_eula` | Check EULA configuration status and territory coverage |
 | `set_group_localizations` | Add subscription group localizations |
 | `get_description` / `set_description` | Get/set app description per locale |
+| `set_promotional_text` | Set promotional text per locale (no new build required) |
 | `get_screenshots` / `get_preview_sets` | Get screenshot and preview metadata |
 | `app_analytics` / `download_analytics_report` | ASC Analytics Report API |
 | `get_whats_new` / `set_whats_new` | Get/set release notes per locale |

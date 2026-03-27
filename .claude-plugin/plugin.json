@@ -1,6 +1,6 @@
 {
   "name": "rork-asc",
-  "description": "App Store Connect & RevenueCat support for iOS apps. Check IAP metadata, set prices, validate submission readiness, manage EULA/Terms of Use, generate release notes, triage crashes, and configure A/B tests.",
+  "description": "App Store Connect & RevenueCat support for iOS apps. Check IAP metadata, set prices, validate submission readiness, manage EULA/Terms of Use, generate release notes, triage crashes, configure A/B tests, and analyze marketing style with deep research integration.",
   "version": "0.1.0",
   "author": {
     "name": "Nozium"
