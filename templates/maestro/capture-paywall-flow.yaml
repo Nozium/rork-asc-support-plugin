@@ -1,0 +1,55 @@
+# capture-paywall-flow.yaml
+# Maestro flow to capture detailed paywall/subscription UI screenshots.
+# Captures both full-screen and cropped views of key purchase elements.
+#
+# Usage:
+#   maestro test templates/maestro/capture-paywall-flow.yaml
+#
+# Customize:
+#   - Replace appId with your bundle identifier
+#   - Update accessibility IDs in cropOn to match your paywall UI elements
+
+appId: ${APP_BUNDLE_ID}
+---
+# --- Launch and navigate to paywall ---
+- launchApp
+- waitForAnimationToEnd
+- tapOn:
+    text: ".*(?i)(premium|upgrade|subscribe|pro).*"
+- waitForAnimationToEnd
+
+# --- Full paywall screenshot ---
+- takeScreenshot: screenshots/paywall_full
+
+# --- Cropped: CTA / Purchase button ---
+- takeScreenshot:
+    path: screenshots/paywall_cta_button
+    cropOn:
+      id: "purchase_button"
+      optional: true
+
+# --- Cropped: Price display ---
+- takeScreenshot:
+    path: screenshots/paywall_price
+    cropOn:
+      id: "price_label"
+      optional: true
+
+# --- Cropped: Feature list ---
+- takeScreenshot:
+    path: screenshots/paywall_features
+    cropOn:
+      id: "features_list"
+      optional: true
+
+# --- Scroll down for more content ---
+- scrollDown
+- waitForAnimationToEnd
+- takeScreenshot: screenshots/paywall_scrolled
+
+# --- Terms / Restore purchases area ---
+- takeScreenshot:
+    path: screenshots/paywall_terms
+    cropOn:
+      id: "terms_restore"
+      optional: true

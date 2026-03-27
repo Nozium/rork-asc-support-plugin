@@ -1,0 +1,55 @@
+# capture-app-store-screenshots.yaml
+# Maestro flow to capture screenshots of key app screens for App Store evaluation.
+#
+# Usage:
+#   maestro test templates/maestro/capture-app-store-screenshots.yaml
+#
+# Prerequisites:
+#   - iOS Simulator running with the target app installed
+#   - Maestro CLI installed (curl -fsSL "https://get.maestro.mobile.dev" | bash)
+#
+# Customize:
+#   - Replace appId with your bundle identifier
+#   - Adjust tap targets and scroll actions to match your app's UI
+#   - Add/remove screens as needed for your app
+
+appId: ${APP_BUNDLE_ID}
+---
+# --- Home / Main Screen ---
+- launchApp
+- waitForAnimationToEnd
+- takeScreenshot: screenshots/01_home
+
+# --- Paywall / Subscription Screen ---
+- tapOn:
+    text: ".*(?i)(premium|upgrade|subscribe|pro).*"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: screenshots/02_paywall
+
+# --- Settings Screen ---
+- pressKey: back
+- waitForAnimationToEnd
+- tapOn:
+    text: ".*(?i)(settings|preferences).*"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: screenshots/03_settings
+
+# --- Profile / Account Screen ---
+- pressKey: back
+- waitForAnimationToEnd
+- tapOn:
+    text: ".*(?i)(profile|account).*"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: screenshots/04_profile
+
+# --- Feature / Content Screen ---
+- pressKey: back
+- waitForAnimationToEnd
+- tapOn:
+    index: 1
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: screenshots/05_feature

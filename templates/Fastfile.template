@@ -575,6 +575,39 @@ platform :ios do
       end
     end
   end
+
+  # ============================================================
+  # Screenshot Capture (Maestro)
+  # ============================================================
+
+  desc "Capture app screenshots using Maestro flows"
+  lane :capture_screenshots do |options|
+    flow = options[:flow] || "capture-app-store-screenshots"
+    output_dir = options[:output_dir] || "screenshots"
+    plugin_dir = options[:plugin_dir] || ENV["RORK_ASC_PLUGIN_DIR"] || "."
+
+    flow_path = File.join(plugin_dir, "templates", "maestro", "#{flow}.yaml")
+    unless File.exist?(flow_path)
+      UI.user_error!("Maestro flow not found: #{flow_path}")
+    end
+
+    unless system("command -v maestro > /dev/null 2>&1")
+      UI.user_error!("Maestro CLI not installed. Install with: curl -fsSL \"https://get.maestro.mobile.dev\" | bash")
+    end
+
+    FileUtils.mkdir_p(output_dir)
+    ENV["MAESTRO_SCREENSHOT_DIR"] = output_dir
+
+    UI.header("Capturing screenshots with Maestro")
+    UI.message("  Flow: #{flow_path}")
+    UI.message("  Output: #{output_dir}")
+
+    sh("maestro test #{flow_path}")
+
+    screenshots = Dir.glob(File.join(output_dir, "*.png"))
+    UI.success("Captured #{screenshots.length} screenshot(s) in #{output_dir}/")
+    screenshots.each { |s| UI.message("  #{s}") }
+  end
 end
 
 def json_key

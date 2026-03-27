@@ -154,7 +154,28 @@ if [ "$MCP_FOUND" = false ]; then
   echo "    Option B: Run /mcp in Claude Code to add per-project in ~/.claude.json"
 fi
 
-# ── 4. Gitignore Safety ─────────────────────────────────────
+# ── 4. Maestro (Screenshot Capture) ────────────────────────
+echo ""
+echo "=== Maestro (Screenshot Capture) ==="
+
+if command -v maestro &>/dev/null; then
+  MAESTRO_VER=$(maestro --version 2>/dev/null | head -1)
+  ok "maestro installed: $MAESTRO_VER"
+else
+  warn "maestro not installed (optional — needed for /evaluate-previews)"
+  echo "    Install with: curl -fsSL \"https://get.maestro.mobile.dev\" | bash"
+fi
+
+# Check for Maestro AI key (optional — enables assertWithAI)
+if [ -n "${MAESTRO_CLI_AI_KEY:-}" ]; then
+  KEY_PREFIX="${MAESTRO_CLI_AI_KEY:0:10}..."
+  ok "MAESTRO_CLI_AI_KEY: SET (prefix: $KEY_PREFIX)"
+else
+  warn "MAESTRO_CLI_AI_KEY: NOT SET (optional — enables Maestro AI evaluation)"
+  echo "    Set with: export MAESTRO_CLI_AI_KEY=\"sk-ant-api-...\""
+fi
+
+# ── 5. Gitignore Safety ─────────────────────────────────────
 echo ""
 echo "=== Gitignore Safety ==="
 

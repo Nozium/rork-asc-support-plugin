@@ -1,0 +1,38 @@
+# capture-iap-review.yaml
+# Maestro flow to capture IAP review screenshots for App Store Connect submission.
+# Apple requires at least one review screenshot per IAP product showing the purchase UI.
+#
+# Usage:
+#   maestro test templates/maestro/capture-iap-review.yaml
+#
+# Customize:
+#   - Replace appId with your bundle identifier
+#   - Update navigation steps to reach your IAP purchase screens
+
+appId: ${APP_BUNDLE_ID}
+---
+# --- Launch app ---
+- launchApp
+- waitForAnimationToEnd
+
+# --- Navigate to purchase screen ---
+- tapOn:
+    text: ".*(?i)(premium|upgrade|subscribe|store|shop).*"
+    optional: true
+- waitForAnimationToEnd
+
+# --- Capture purchase UI showing IAP products ---
+- takeScreenshot: screenshots/iap_review_01
+
+# --- Trigger system purchase sheet if possible ---
+- tapOn:
+    text: ".*(?i)(buy|purchase|subscribe|continue).*"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: screenshots/iap_review_02
+
+# --- Cancel purchase (sandbox) ---
+- tapOn:
+    text: ".*(?i)(cancel).*"
+    optional: true
+- waitForAnimationToEnd
